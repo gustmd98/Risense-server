@@ -20,7 +20,9 @@ public class ProjectReportService {
     private final CheckinLifecycle lifecycle;
     private final JdbcTemplate db;
     private final Clock clock;
-    public ProjectReportService(ProjectAccess access, CheckinLifecycle lifecycle, JdbcTemplate db, Clock clock) {
+    private final com.risense.plan.ProjectPlanService plans;
+    public ProjectReportService(ProjectAccess access, CheckinLifecycle lifecycle, JdbcTemplate db, Clock clock, com.risense.plan.ProjectPlanService plans) {
+        this.plans=plans;
         this.access=access; this.lifecycle=lifecycle; this.db=db; this.clock=clock;
     }
     // Mirrors CheckinHistoryService: exclusions and no-target participants never enter the denominator.
@@ -108,7 +110,7 @@ public class ProjectReportService {
         return new ReportResponse(new ReportResponse.ProjectInfo(projectId,project.getTitle(),project.getClassName(),project.getProjectType(),
             project.getCreatedAt().atZoneSameInstant(ZoneId.of("Asia/Seoul")).toLocalDate(),project.getDeadline(),project.getStatus(),project.getClosedAt()),
             now,asOf,taskSummary,summary(stateRows.stream().map(Map.Entry::getValue).toList()),members,
-            events.stream().limit(eventLimit).toList(),events.size()>eventLimit,started);
+            events.stream().limit(eventLimit).toList(),events.size()>eventLimit,started,plans.comparison(projectId,userId));
     }
     private static List<Long> ids(ResultSet rs) throws SQLException {
         var array=rs.getArray("task_ids");if(array==null)return List.of();

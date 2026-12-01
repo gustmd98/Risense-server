@@ -24,10 +24,19 @@ public final class CheckinData {
     public record Target(long taskId, String titleAtOpen, String excludedReason,
             String version, TaskSnapshot current) {}
     public record Submission(long roundId, long revision, boolean late, Instant submittedAt,
-            Instant updatedAt, List<TaskSnapshot> tasks) {}
+            Instant updatedAt, List<TaskSnapshot> tasks, com.risense.plan.PlanData.Context plan) {
+        public Submission(long roundId,long revision,boolean late,Instant submittedAt,Instant updatedAt,List<TaskSnapshot> tasks) {
+            this(roundId,revision,late,submittedAt,updatedAt,tasks,null);
+        }
+    }
     public record Current(Round round, Instant serverTime, CheckinWindow.Phase phase,
             boolean canSubmit, boolean canEdit, String unavailableReason,
-            List<Target> targets, Submission submission) {}
+            List<Target> targets, Submission submission, com.risense.plan.PlanData.Context plan) {
+        public Current(Round round,Instant serverTime,CheckinWindow.Phase phase,boolean canSubmit,boolean canEdit,
+                String unavailableReason,List<Target> targets,Submission submission) {
+            this(round,serverTime,phase,canSubmit,canEdit,unavailableReason,targets,submission,null);
+        }
+    }
     public record Entry(@Positive long taskId, @NotBlank @Size(min=64,max=64) String expectedVersion,
             @Size(max=2000) String issueContent, @PositiveOrZero long expectedIssueRevision,
             @Size(max=2000) String requestToTeam, @Size(max=2000) String nextAction) {}
