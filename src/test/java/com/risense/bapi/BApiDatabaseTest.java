@@ -152,4 +152,27 @@ class BApiDatabaseTest {
         denied(()->analytics.taskHistory(project,task,user,0L,20),"INVALID_REQUEST");
     }
 
+    @Test void allNewHttpRoutesEnforceMembershipAndValidatePagination() throws Exception {
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup(context).apply(org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity()).build();
+        String base="/api/projects/"+project;
+        long outsider=user("outsider");
+        for(String path:List.of(base+"/overview",base+"/workload",base+"/checkins/recent",base+"/tasks/"+task+"/checkins")){
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt().jwt(j->j.subject(Long.toString(otherUser))))).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt().jwt(j->j.subject(Long.toString(outsider))))).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        }
+        for(String path:List.of(base+"/checkins/recent?limit=0",base+"/checkins/recent?limit=11",base+"/tasks/"+task+"/checkins?beforeRoundId=0",base+"/tasks/"+task+"/checkins?limit=101"))
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt().jwt(j->j.subject(Long.toString(user))))).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest());
+    }
+    @Test void formerAssigneesAreNotIncludedAndEmptyProjectHasZeroCounts(){
+        assign(task,member);assign(task,otherMember);
+        db.update("UPDATE project_members SET join_status='REMOVED' WHERE id=?",otherMember);em.clear();
+        var result=insights.workload(project,user);
+        assertThat(result.members()).hasSize(1);assertThat(result.members().getFirst().assignedWorkload()).isEqualByComparingTo("4");
+        assertThat(result.members().getFirst().sharePercent()).isEqualByComparingTo("100");
+        db.update("DELETE FROM task_assignees WHERE task_id=?",task);db.update("DELETE FROM tasks WHERE id=?",task);em.clear();
+        assertThat(insights.overview(project,user).totalTasks()).isZero();
+        assertThat(insights.workload(project,user).members().getFirst().sharePercent()).isNull();
+    }
+
 }
