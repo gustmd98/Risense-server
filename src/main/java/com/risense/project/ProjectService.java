@@ -104,6 +104,18 @@ public class ProjectService {
         return response(project, member.getRole());
     }
 
+    @Transactional
+    public void delete(long projectId, long userId) {
+        var project = access.lockedProject(projectId);
+        var member = access.approvedMember(projectId, userId);
+        if (member.getRole() != MemberRole.LEADER) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_LEADER_REQUIRED", "팀장만 프로젝트를 삭제할 수 있습니다.");
+        }
+        var now = OffsetDateTime.now(clock);
+        project.setDeletedAt(now);
+        project.setUpdatedAt(now);
+    }
+
     private ProjectResponse response(Project project, MemberRole role) {
         return ProjectResponse.from(project, role, days.findById_ProjectId(project.getId()).stream()
                 .map(day -> day.getId().getDayOfWeek()).toList());

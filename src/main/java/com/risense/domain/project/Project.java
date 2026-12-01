@@ -63,6 +63,9 @@ public class Project {
     @JoinColumn(name = "created_by", nullable = false, foreignKey = @ForeignKey(name = "fk_projects_user"))
     private User createdBy;
 
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
     @Column(name = "closed_at", nullable = true)
     private OffsetDateTime closedAt;
 

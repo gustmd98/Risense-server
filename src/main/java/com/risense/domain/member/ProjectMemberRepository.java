@@ -16,6 +16,6 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Lo
     List<ProjectMember> findTeam(@Param("projectId") long projectId, @Param("status") MemberStatus status);
 
     @Query("select m from ProjectMember m join fetch m.project where m.user.id = :userId "
-            + "and m.joinStatus = :status order by m.project.createdAt desc, m.project.id desc")
+            + "and m.joinStatus = :status and m.project.deletedAt is null order by m.project.createdAt desc, m.project.id desc")
     List<ProjectMember> findMemberships(@Param("userId") long userId, @Param("status") MemberStatus status);
 }

@@ -18,11 +18,11 @@ public class ProjectAccess {
     }
 
     public Project project(long projectId) {
-        return projects.findById(projectId).orElseThrow(ProjectAccess::notFound);
+        return projects.findById(projectId).filter(p -> p.getDeletedAt() == null).orElseThrow(ProjectAccess::notFound);
     }
 
     public Project lockedProject(long projectId) {
-        return projects.findLockedById(projectId).orElseThrow(ProjectAccess::notFound);
+        return projects.findLockedById(projectId).filter(p -> p.getDeletedAt() == null).orElseThrow(ProjectAccess::notFound);
     }
 
     public ProjectMember approvedMember(long projectId, long userId) {
@@ -40,6 +40,7 @@ public class ProjectAccess {
     }
 
     public void requireWritable(Project project) {
+        if (project.getDeletedAt() != null) throw notFound();
         if (project.getStatus() != ProjectStatus.IN_PROGRESS) {
             throw new ApiException(HttpStatus.CONFLICT, "PROJECT_NOT_WRITABLE", "완료 또는 종료된 프로젝트는 수정할 수 없습니다.");
         }
