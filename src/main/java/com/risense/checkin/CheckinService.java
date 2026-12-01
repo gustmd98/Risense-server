@@ -20,7 +20,9 @@ public class CheckinService {
     private final CheckinStore store;
     private final TaskIssueService issues;
     private final Clock clock;
-    public CheckinService(ProjectAccess access,CheckinLifecycle lifecycle,CheckinStore store,TaskIssueService issues,Clock clock) {
+    private final com.risense.plan.ProjectPlanService plans;
+    public CheckinService(ProjectAccess access,CheckinLifecycle lifecycle,CheckinStore store,TaskIssueService issues,Clock clock,com.risense.plan.ProjectPlanService plans) {
+        this.plans=plans;
         this.access=access;this.lifecycle=lifecycle;this.store=store;this.issues=issues;this.clock=clock;
     }
     public Current current(long projectId,long userId) {
@@ -29,7 +31,7 @@ public class CheckinService {
         lifecycle.beforeChange(projectId);
         var round=store.latest(projectId).orElse(null);
         var now=clock.instant();
-        if(round==null) return new Current(null,now,null,false,false,"NO_ROUND",List.of(),null);
+        if(round==null) return new Current(null,now,null,false,false,"NO_ROUND",List.of(),null,plans.context(projectId,userId));
         var targets=store.targets(round.id(),member.getId());
         var submitted=store.submission(round.id(),member.getId());
         var phase=round.window().phaseAt(now);
@@ -38,7 +40,7 @@ public class CheckinService {
         else if(!eligible(round.id(),member)) reason="CHECKIN_NOT_ELIGIBLE";
         else if(targets.stream().noneMatch(t->t.excludedReason()==null)) reason="CHECKIN_NO_TARGETS";
         else if(!round.window().allowsSubmission(now,submitted!=null)) reason="CHECKIN_"+phase.name();
-        return new Current(round,now,phase,reason==null && submitted==null,reason==null && submitted!=null,reason,targets,submitted);
+        return new Current(round,now,phase,reason==null && submitted==null,reason==null && submitted!=null,reason,targets,submitted,plans.context(projectId,userId));
     }
     private boolean eligible(long roundId,ProjectMember member) {
         return Boolean.TRUE.equals(store.jdbc().queryForObject("""
@@ -96,12 +98,12 @@ public class CheckinService {
         var now=submittedAt;
         var result=new Submission(roundId,old==null?1:old.revision()+1,
             old==null?round.window().phaseAt(now)==CheckinWindow.Phase.LATE:old.late(),
-            old==null?now:old.submittedAt(),now,snapshots);
+            old==null?now:old.submittedAt(),now,snapshots,plans.context(projectId,userId));
         store.jdbc().update("""
-            INSERT INTO checkin_submissions(round_id,member_id,revision,is_late,submitted_at,updated_at,snapshot)
-            VALUES(?,?,?,?,?,?,CAST(? AS jsonb)) ON CONFLICT(round_id,member_id) DO UPDATE
-            SET revision=excluded.revision,updated_at=excluded.updated_at,snapshot=excluded.snapshot
-            """,roundId,member.getId(),result.revision(),result.late(),time(result.submittedAt()),time(now),store.encode(snapshots));
+            INSERT INTO checkin_submissions(round_id,member_id,revision,is_late,submitted_at,updated_at,snapshot,plan_context)
+            VALUES(?,?,?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb)) ON CONFLICT(round_id,member_id) DO UPDATE
+            SET revision=excluded.revision,updated_at=excluded.updated_at,snapshot=excluded.snapshot,plan_context=excluded.plan_context
+            """,roundId,member.getId(),result.revision(),result.late(),time(result.submittedAt()),time(now),store.encode(snapshots),store.encode(result.plan()));
         store.jdbc().update("INSERT INTO checkin_requests VALUES(?,?,?,?,CAST(? AS jsonb))",
             roundId,member.getId(),request.requestKey(),hash,store.encode(result));
         return result;

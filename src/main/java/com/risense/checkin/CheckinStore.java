@@ -40,7 +40,8 @@ public class CheckinStore {
     Submission submission(long roundId,long memberId) {
         return db.query("SELECT * FROM checkin_submissions WHERE round_id=? AND member_id=?",(rs,n)->
             new Submission(roundId,rs.getLong("revision"),rs.getBoolean("is_late"),instant(rs,"submitted_at"),
-                    instant(rs,"updated_at"),decodeTasks(rs.getString("snapshot"))),roundId,memberId).stream().findFirst().orElse(null);
+                    instant(rs,"updated_at"),decodeTasks(rs.getString("snapshot")),
+                    rs.getString("plan_context")==null?null:json.readValue(rs.getString("plan_context"),com.risense.plan.PlanData.Context.class)),roundId,memberId).stream().findFirst().orElse(null);
     }
     List<Target> targets(long roundId,long memberId) {
         return db.query("SELECT * FROM checkin_targets WHERE round_id=? AND member_id=? ORDER BY task_id",(rs,n)-> {

@@ -9,7 +9,7 @@ import java.util.List;
 
 public record ReportResponse(ProjectInfo project, OffsetDateTime generatedAt, OffsetDateTime asOf,
         TaskSummary tasks, Summary checkins, List<Member> members, List<Event> events,
-        boolean eventsTruncated, OffsetDateTime issueEventHistoryCompleteSince) {
+        boolean eventsTruncated, OffsetDateTime issueEventHistoryCompleteSince, com.risense.plan.PlanData.Comparison planComparison) {
     public record ProjectInfo(long id, String title, String className, String projectType,
             LocalDate startDate, LocalDate deadline, ProjectStatus status, OffsetDateTime closedAt) {}
     public record TaskSummary(long totalTasks, long completedTasks, long overdueTasks,
