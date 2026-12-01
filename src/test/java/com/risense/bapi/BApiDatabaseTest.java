@@ -84,4 +84,20 @@ class BApiDatabaseTest {
         denied(()->insights.overview(project,user("outside")),"PROJECT_ACCESS_DENIED");
     }
 
+    @Test void workloadSplitsSharedTasksKeepsUnassignedAndExcludesCompleted(){
+        assign(task,member);assign(task,otherMember);
+        task("unassigned","L","TODO",null,null);task("done","XL","DONE",null,null);
+        task("cancelled","XL","CANCELLED",null,null);
+        var result=insights.workload(project,otherUser);
+        assertThat(result.totalWorkload()).isEqualByComparingTo("12");
+        assertThat(result.unassignedWorkload()).isEqualByComparingTo("8");
+        assertThat(result.members()).hasSize(2);
+        assertThat(result.members().getFirst().assignedWorkload()).isEqualByComparingTo("2");
+        assertThat(result.members().getFirst().sharePercent()).isEqualByComparingTo("16.67");
+        db.update("UPDATE tasks SET status='DONE' WHERE project_id=?",project);em.clear();
+        var empty=insights.workload(project,user);
+        assertThat(empty.totalWorkload()).isZero();assertThat(empty.unassignedSharePercent()).isNull();
+        assertThat(empty.members()).allSatisfy(m->assertThat(m.sharePercent()).isNull());
+    }
+
 }

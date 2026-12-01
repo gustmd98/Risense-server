@@ -5,6 +5,7 @@ import com.risense.domain.member.*;
 import com.risense.project.ProjectAccess;
 import com.risense.risk.*;
 import java.time.*;
+import java.math.*;
 import java.util.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,4 +51,22 @@ public class ProjectInsightsService {
         }
         return new InsightsData.Overview(total,done,overdue,open,unassigned,cancelled,unknown,c.asOf(),c.now());
     }
+    public InsightsData.Workload workload(long projectId,long userId){
+        var c=load(projectId,userId);var amounts=new HashMap<Long,BigDecimal>();var counts=new HashMap<Long,Long>();
+        BigDecimal total=BigDecimal.ZERO,unassigned=BigDecimal.ZERO;
+        for(var task:c.tasks()){
+            if(task.getStatus()==TaskStatus.DONE||task.getStatus()==TaskStatus.CANCELLED)continue;
+            var weight=BigDecimal.valueOf(switch(task.getSize()){case S->2;case M->4;case L->8;case XL->16;});
+            total=total.add(weight);var ids=c.assigned().getOrDefault(task.getId(),List.of());
+            if(ids.isEmpty()){unassigned=unassigned.add(weight);continue;}
+            var share=weight.divide(BigDecimal.valueOf(ids.size()),MathContext.DECIMAL128);
+            for(long id:ids){amounts.merge(id,share,BigDecimal::add);counts.merge(id,1L,Long::sum);}
+        }
+        final var denominator=total;
+        var team=c.members().stream().map(m->{var amount=amounts.getOrDefault(m.getId(),BigDecimal.ZERO);
+            return new InsightsData.MemberWorkload(m.getId(),m.getUser().getNickname(),counts.getOrDefault(m.getId(),0L),amount.setScale(2,RoundingMode.HALF_UP),percent(amount,denominator));}).toList();
+        return new InsightsData.Workload(total,unassigned,percent(unassigned,total),team,c.asOf(),c.now());
+    }
+    private static BigDecimal percent(BigDecimal amount,BigDecimal total){return total.signum()==0?null:amount.multiply(BigDecimal.valueOf(100)).divide(total,2,RoundingMode.HALF_UP);}
+
 }

@@ -20,3 +20,7 @@
 ## 프로젝트 작업 현황
 
 `GET /api/projects/{projectId}/overview`: 승인된 멤버에게 totalTasks(취소 제외), completedTasks, overdueTasks, openIssueTasks, unassignedTasks(미완료·미취소의 유효 담당자 없음), cancelledTasks, riskUnassessableTasks와 asOf/calculatedAt을 반환한다. 완료 작업에 남은 이슈도 집계한다. 항목끼리 겹칠 수 있으며 합계를 전체 작업 수로 해석하지 않는다. 빈 프로젝트는 건수 0이다. 종료 시각을 기준으로 지연을 판정한다.
+
+## 현재 업무 배정 비중
+
+`GET /api/projects/{projectId}/workload`: 미완료·미취소 작업의 size를 S2/M4/L8/XL16 상대 단위로 계산한다. 승인된 공동 담당자에게 균등 분배하며 미배정량도 전체 분모에 포함한다. totalWorkload/unassignedWorkload/unassignedSharePercent, 팀원별 assignedTaskCount/assignedWorkload/sharePercent 및 asOf/calculatedAt을 반환한다. 공동 작업 건수는 멤버별 중복될 수 있다. 배정 0인 승인 멤버도 포함하며 0분모 비율은 null이다. 최종 표시만 소수 둘째 자리 반올림하므로 표시 합계에 미세한 오차가 있을 수 있다. 업무 분할·비중 보존 정책, 개인 실제 기여도나 과다 업무 라벨은 변경·추정하지 않는다.
