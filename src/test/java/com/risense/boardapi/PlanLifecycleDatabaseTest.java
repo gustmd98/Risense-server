@@ -49,6 +49,8 @@ class PlanLifecycleDatabaseTest {
     @Autowired ProjectPlanService plans;
     @Autowired PlanStore planStore;
     @Autowired CheckinService checkins;
+    @Autowired CheckinAnalyticsService analytics;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     long project,user,member,otherUser,otherMember,task;
     @BeforeEach void fixture() {
         clock.now=Instant.parse("2026-10-08T03:00:00Z");
@@ -188,6 +190,37 @@ class PlanLifecycleDatabaseTest {
         assertThat(db.queryForObject("SELECT count(*) FROM checkin_targets WHERE round_id=?",Long.class,current.round().id())).isEqualTo(targetCount);
         assertThat(checkins.detail(project,current.round().id(),user)).isEqualTo(submitted);
         assertThat(checkins.submit(project,current.round().id(),user,request,false)).isEqualTo(submitted);
+    }
+    @Test void everyHistoryEndpointPreservesSubmittedPlanAfterReconfirmation() {
+        dates(LocalDate.of(2026,10,8),LocalDate.of(2026,10,9));confirm(null);
+        clock.now=Instant.parse("2026-10-14T15:00:00Z");
+        var current=checkins.current(project,user);
+        var request=new CheckinData.Submit(UUID.randomUUID(),0L,current.targets().stream()
+            .map(t->new CheckinData.Entry(t.taskId(),t.version(),null,t.current().issue().revision(),"help","next")).toList());
+        var submitted=checkins.submit(project,current.round().id(),user,request,false);
+        assertThat(submitted.plan().version()).isEqualTo(1);
+        assertThat(submitted.plan().alerts()).isNotEmpty();
+        dates(LocalDate.of(2026,10,15),LocalDate.of(2026,10,20));confirm("new deadline agreed");
+        assertThat(checkins.current(project,user).plan().version()).isEqualTo(2);
+        assertThat(checkins.current(project,user).submission()).isEqualTo(submitted);
+        assertThat(checkins.detail(project,current.round().id(),user)).isEqualTo(submitted);
+        assertThat(history.mine(project,user,null,20).items().getFirst().submission()).isEqualTo(submitted);
+        assertThat(history.status(project,current.round().id(),user).members().stream()
+            .filter(m->m.memberId()==member).findFirst().orElseThrow().submission()).isEqualTo(submitted);
+        var recent=analytics.recent(project,user,3).rounds().stream()
+            .filter(r->r.round().id()==current.round().id()).findFirst().orElseThrow();
+        var taskSubmission=analytics.taskHistory(project,task,user,null,20).items().getFirst().submissions().getFirst();
+        org.assertj.core.api.SoftAssertions.assertSoftly(soft->{
+            soft.assertThat(recent.members().stream().filter(m->m.memberId()==member).findFirst().orElseThrow().submission())
+                .as("recent must return the same saved submission").isEqualTo(submitted);
+            soft.assertThat(json.valueToTree(taskSubmission).path("plan"))
+                .as("task history must include the saved plan context").isEqualTo(json.valueToTree(submitted.plan()));
+        });
+        db.update("UPDATE checkin_submissions SET plan_context=NULL WHERE round_id=? AND member_id=?",current.round().id(),member);
+        assertThat(checkins.detail(project,current.round().id(),user).plan()).isNull();
+        assertThat(analytics.recent(project,user,3).rounds().stream().filter(r->r.round().id()==current.round().id())
+            .findFirst().orElseThrow().members().stream().filter(m->m.memberId()==member).findFirst().orElseThrow().submission().plan()).isNull();
+        assertThat(json.valueToTree(analytics.taskHistory(project,task,user,null,20).items().getFirst().submissions().getFirst()).path("plan").isNull()).isTrue();
     }
     @Test void finalReportShowsInitialFinalCurrentDatesAndActualCompletionSeparately() {
         dates(LocalDate.of(2026,10,5),LocalDate.of(2026,10,7));confirm(null);
