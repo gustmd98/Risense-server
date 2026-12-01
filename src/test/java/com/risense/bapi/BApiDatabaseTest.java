@@ -32,6 +32,7 @@ class BApiDatabaseTest {
     @Autowired JdbcTemplate db;
     @Autowired EntityManager em;
     @Autowired TaskService tasks;
+    @Autowired com.risense.insights.ProjectInsightsService insights;
     long project,user,member,otherUser,otherMember,task;
     @BeforeEach void setup(){
         clock.value=Instant.parse("2026-12-08T15:00:00Z");
@@ -68,4 +69,19 @@ class BApiDatabaseTest {
         assertThat(tasks.detail(project,task,user).riskAsOf().toInstant()).isEqualTo(detail.riskAsOf().toInstant());
         denied(()->tasks.detail(project,task,user("outsider")),"PROJECT_ACCESS_DENIED");
     }
+    @Test void overviewCountsIndependentSignalsAndTreatsMissingDatesAsUnknown(){
+        assign(task,member);
+        long late=task("late","S","TODO","2026-12-01","2026-12-08");
+        long done=task("done","L","DONE",null,null);
+        task("cancelled","XL","CANCELLED",null,null);
+        task("undated","M","TODO",null,null);
+        db.update("INSERT INTO task_issues(task_id,open,revision,content) VALUES(?,true,1,'issue'),(?,true,1,'issue')",late,done);
+        var result=insights.overview(project,otherUser);
+        assertThat(result.totalTasks()).isEqualTo(4);assertThat(result.completedTasks()).isEqualTo(1);
+        assertThat(result.overdueTasks()).isEqualTo(1);assertThat(result.openIssueTasks()).isEqualTo(2);
+        assertThat(result.unassignedTasks()).isEqualTo(2);assertThat(result.cancelledTasks()).isEqualTo(1);
+        assertThat(result.riskUnassessableTasks()).isEqualTo(1);
+        denied(()->insights.overview(project,user("outside")),"PROJECT_ACCESS_DENIED");
+    }
+
 }
