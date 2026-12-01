@@ -24,3 +24,7 @@
 ## 현재 업무 배정 비중
 
 `GET /api/projects/{projectId}/workload`: 미완료·미취소 작업의 size를 S2/M4/L8/XL16 상대 단위로 계산한다. 승인된 공동 담당자에게 균등 분배하며 미배정량도 전체 분모에 포함한다. totalWorkload/unassignedWorkload/unassignedSharePercent, 팀원별 assignedTaskCount/assignedWorkload/sharePercent 및 asOf/calculatedAt을 반환한다. 공동 작업 건수는 멤버별 중복될 수 있다. 배정 0인 승인 멤버도 포함하며 0분모 비율은 null이다. 최종 표시만 소수 둘째 자리 반올림하므로 표시 합계에 미세한 오차가 있을 수 있다. 업무 분할·비중 보존 정책, 개인 실제 기여도나 과다 업무 라벨은 변경·추정하지 않는다.
+
+## 최근 체크인·연속 누락
+
+`GET /api/projects/{projectId}/checkins/recent?limit=3` (1~10): 현재까지 열린 회차의 rounds(기존 Status 형태), members(memberId/nickname/departed/consecutiveMissedCount), asOf/calculatedAt. 대상 0인 회차도 표시하며 비율은 null이다. 연속 누락은 표시 limit와 독립적이며 제출 종료된 유효 대상 회차만 본다. 대기·제외는 건너뛰고 정시/지각 제출에서 끊는다. 종료 프로젝트는 closedAt 기준이다.

@@ -32,6 +32,7 @@ class BApiDatabaseTest {
     @Autowired JdbcTemplate db;
     @Autowired EntityManager em;
     @Autowired TaskService tasks;
+    @Autowired com.risense.checkin.CheckinAnalyticsService analytics;
     @Autowired com.risense.insights.ProjectInsightsService insights;
     long project,user,member,otherUser,otherMember,task;
     @BeforeEach void setup(){
@@ -98,6 +99,27 @@ class BApiDatabaseTest {
         var empty=insights.workload(project,user);
         assertThat(empty.totalWorkload()).isZero();assertThat(empty.unassignedSharePercent()).isNull();
         assertThat(empty.members()).allSatisfy(m->assertThat(m.sharePercent()).isNull());
+    }
+
+    long round(String day,long mid,String state){
+        var date=LocalDate.parse(day);var open=date.atStartOfDay(ZoneId.of("Asia/Seoul")).toOffsetDateTime();
+        Long schedule=db.query("SELECT id FROM checkin_schedules WHERE project_id=?",(rs,n)->rs.getLong(1),project).stream().findFirst().orElse(null);
+        if(schedule==null)schedule=db.queryForObject("INSERT INTO checkin_schedules(project_id,effective_at,weekdays,next_date) VALUES(?,?,'THU','2027-01-07') RETURNING id",Long.class,project,now().minusMonths(2));
+        long id=db.queryForObject("INSERT INTO checkin_rounds(project_id,schedule_id,scheduled_date,opens_at,deadline_at,late_until_at) VALUES(?,?,?,?,?,?) RETURNING id",Long.class,project,schedule,date,open,open.plusDays(1),open.plusDays(1));
+        db.update("INSERT INTO checkin_participants(round_id,member_id,joined_at,excluded_reason) VALUES(?,?,?,?)",id,mid,now().minusMonths(1),state.equals("EXCLUDED")?"PROJECT_CLOSED":null);
+        db.update("INSERT INTO checkin_targets(round_id,member_id,task_id,title_at_open) VALUES(?,?,?,'original')",id,mid,task);
+        if(state.equals("ON_TIME")||state.equals("LATE"))db.update("INSERT INTO checkin_submissions VALUES(?,?,1,?,?,?,'[]'::jsonb)",id,mid,state.equals("LATE"),open.plusHours(1),open.plusHours(1));
+        return id;
+    }
+    @Test void recentShowsThreeRoundsButCountsLongerStreakSkippingPendingAndExclusions(){
+        round("2026-12-01",member,"LATE");round("2026-12-02",member,"MISSED");round("2026-12-03",member,"MISSED");
+        round("2026-12-04",member,"EXCLUDED");round("2026-12-05",member,"MISSED");round("2026-12-06",member,"MISSED");round("2026-12-09",member,"PENDING");
+        var result=analytics.recent(project,otherUser,3);
+        assertThat(result.rounds()).hasSize(3);assertThat(result.rounds().getFirst().members().getFirst().status()).isEqualTo("PENDING");
+        assertThat(result.members().stream().filter(m->m.memberId()==member).findFirst().orElseThrow().consecutiveMissedCount()).isEqualTo(4);
+        assertThat(result.members().stream().filter(m->m.memberId()==otherMember).findFirst().orElseThrow().consecutiveMissedCount()).isZero();
+        denied(()->analytics.recent(project,user,0),"INVALID_REQUEST");
+        denied(()->analytics.recent(project,user,11),"INVALID_REQUEST");
     }
 
 }
