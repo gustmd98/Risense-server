@@ -147,7 +147,11 @@ class BApiDatabaseTest {
         assertThat(target.current().title()).isEqualTo("first");
         var request=new com.risense.checkin.CheckinData.Submit(UUID.randomUUID(),0L,List.of(new com.risense.checkin.CheckinData.Entry(task,target.version(),null,0,"new request","new next")));
         checkins.submit(project,current,user,request,false);
-        assertThat(checkins.current(project,user).submission().tasks().getFirst().requestToTeam()).isEqualTo("new request");
+        var same=checkins.current(project,user);
+        assertThat(same.submission().tasks().getFirst().requestToTeam()).isEqualTo("new request");
+        assertThat(same.targets().getFirst().current().requestToTeam()).isEqualTo("new request");
+        checkins.submit(project,current,user,new com.risense.checkin.CheckinData.Submit(UUID.randomUUID(),1L,List.of(new com.risense.checkin.CheckinData.Entry(task,same.targets().getFirst().version(),null,0,null,null))),true);
+        assertThat(checkins.current(project,user).targets().getFirst().current().requestToTeam()).isNull();
         denied(()->analytics.taskHistory(project,Long.MAX_VALUE,user,null,20),"TASK_NOT_FOUND");
         denied(()->analytics.taskHistory(project,task,user,0L,20),"INVALID_REQUEST");
     }
@@ -173,6 +177,17 @@ class BApiDatabaseTest {
         db.update("DELETE FROM task_assignees WHERE task_id=?",task);db.update("DELETE FROM tasks WHERE id=?",task);em.clear();
         assertThat(insights.overview(project,user).totalTasks()).isZero();
         assertThat(insights.workload(project,user).members().getFirst().sharePercent()).isNull();
+    }
+
+    @Test void sharedWorkloadRetainsExactFractionsUntilFinalPercentRounding(){
+        long third=member(user("third"),"MEMBER");
+        long second=task("second","M","TODO",null,null),last=task("third","M","TODO",null,null);
+        for(long tid:List.of(task,second,last))for(long mid:List.of(member,otherMember,third))assign(tid,mid);
+        for(int i=0;i<7;i++)task("unassigned XL","XL","TODO",null,null);
+        task("unassigned M","M","TODO",null,null);
+        var result=insights.workload(project,user);
+        assertThat(result.totalWorkload()).isEqualByComparingTo("128");
+        assertThat(result.members()).allSatisfy(m->{assertThat(m.assignedWorkload()).isEqualByComparingTo("4");assertThat(m.sharePercent()).isEqualByComparingTo("3.13");});
     }
 
 }

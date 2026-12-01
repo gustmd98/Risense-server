@@ -30,10 +30,16 @@ public final class TaskRisk {
         if(start!=null&&due!=null&&start.isAfter(due))warnings.add("INVALID_TASK_DATES");
         if(start==null||due==null||start.isAfter(due))return result(null,null,Status.INSUFFICIENT_DATA,null,actual,reasons,warnings,open,asOf,calculatedAt);
         Instant begin=start.atStartOfDay(ZONE).toInstant(),end=due.plusDays(1).atStartOfDay(ZONE).toInstant();
-        BigDecimal expected=BigDecimal.valueOf(Duration.between(begin,asOf.toInstant()).toMillis()).multiply(BigDecimal.valueOf(100))
-                .divide(BigDecimal.valueOf(Duration.between(begin,end).toMillis()),MC).max(BigDecimal.ZERO).min(BigDecimal.valueOf(100));
-        BigDecimal gap=expected.subtract(actual).max(BigDecimal.ZERO);
-        int score=gap.setScale(0,RoundingMode.HALF_UP).intValue();
+        long duration=Duration.between(begin,end).toMillis();
+        long elapsed=Math.clamp(Duration.between(begin,asOf.toInstant()).toMillis(),0L,duration);
+        BigDecimal expected=BigDecimal.valueOf(elapsed).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(duration),MC);
+        BigDecimal childDenominator=BigDecimal.valueOf(total==0?1:total);
+        BigDecimal numerator=BigDecimal.valueOf(elapsed).multiply(childDenominator)
+            .subtract(BigDecimal.valueOf(total==0?0:completed).multiply(BigDecimal.valueOf(duration)))
+            .multiply(BigDecimal.valueOf(100)).max(BigDecimal.ZERO);
+        BigDecimal denominator=BigDecimal.valueOf(duration).multiply(childDenominator);
+        BigDecimal gap=numerator.divide(denominator,MC);
+        int score=numerator.divide(denominator,0,RoundingMode.HALF_UP).intValue();
         if(gap.signum()>0)reasons.add(0,new Reason("SCHEDULE_SHORTFALL","현재 일정에서 기대되는 진행률보다 진행이 부족합니다.",display(expected),display(actual),display(gap)));
         return result((double)score,level(score),Status.ASSESSED,expected,actual,reasons,warnings,open,asOf,calculatedAt);
     }

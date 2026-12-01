@@ -42,4 +42,10 @@ class TaskRiskTest {
         for(int i=0;i<values.length;i++)assertThat(score("2026-12-11T00:00:00+09:00",100,100-values[i]).level()).isEqualTo(levels[i]);
         assertThat(score("2026-12-11T00:00:00+09:00",200,151).score()).isEqualTo(25d);
     }
+    @Test void exactFractionAtHalfBoundaryRoundsOnceWithoutIntermediateLoss(){
+        var now=at("2026-12-01T07:52:48+09:00");
+        var a=TaskRisk.evaluate(TaskStatus.IN_PROGRESS,start,start,12,1,false,now,now);
+        assertThat(a.score()).isEqualTo(25d);assertThat(a.level()).isEqualTo(TaskRisk.Level.WATCH);
+    }
+
 }

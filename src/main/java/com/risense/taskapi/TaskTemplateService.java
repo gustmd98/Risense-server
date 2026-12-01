@@ -57,9 +57,11 @@ public class TaskTemplateService {
         for (var item : items) for (var prerequisite : item.prerequisites())
             edges.add(com.risense.domain.task.TaskPrerequisite.of(byItem.get(item.definition().id()), byItem.get(prerequisite)));
         if (!edges.isEmpty()) prerequisites.saveAllAndFlush(edges);
+        var asOf=com.risense.risk.TaskRisk.asOf(project.getClosedAt(),now);
+        var date=asOf.atZoneSameInstant(com.risense.risk.TaskRisk.ZONE).toLocalDate();
         return saved.stream().map(task -> TaskResponse.from(task, List.of(),
-                java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))), false,
+                date, false,
                 com.risense.risk.TaskRisk.evaluate(task.getStatus(),task.getStartDate(),task.getDueDate(),0,0,false,
-                    com.risense.risk.TaskRisk.asOf(project.getClosedAt(),now),now))).toList();
+                    asOf,now))).toList();
     }
 }

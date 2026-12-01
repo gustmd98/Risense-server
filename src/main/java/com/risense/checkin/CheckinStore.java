@@ -56,7 +56,7 @@ public class CheckinStore {
         var result=new HashMap<Long,TaskSnapshot>();
         db.query("""
             SELECT DISTINCT ON ((e.value->>'taskId')::bigint) e.value::text AS snapshot
-            FROM checkin_rounds cur JOIN checkin_rounds r ON r.project_id=cur.project_id AND r.opens_at<cur.opens_at
+            FROM checkin_rounds cur JOIN checkin_rounds r ON r.project_id=cur.project_id AND r.opens_at<=cur.opens_at
             JOIN checkin_submissions s ON s.round_id=r.id AND s.member_id=?
             CROSS JOIN LATERAL jsonb_array_elements(s.snapshot) e(value)
             WHERE cur.id=? AND EXISTS(SELECT 1 FROM checkin_targets t WHERE t.round_id=cur.id AND t.member_id=s.member_id AND t.task_id=(e.value->>'taskId')::bigint)
