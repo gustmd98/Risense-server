@@ -32,6 +32,8 @@ class BApiDatabaseTest {
     @Autowired JdbcTemplate db;
     @Autowired EntityManager em;
     @Autowired TaskService tasks;
+    @Autowired com.risense.checkin.CheckinService checkins;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     @Autowired com.risense.checkin.CheckinAnalyticsService analytics;
     @Autowired com.risense.insights.ProjectInsightsService insights;
     long project,user,member,otherUser,otherMember,task;
@@ -120,6 +122,34 @@ class BApiDatabaseTest {
         assertThat(result.members().stream().filter(m->m.memberId()==otherMember).findFirst().orElseThrow().consecutiveMissedCount()).isZero();
         denied(()->analytics.recent(project,user,0),"INVALID_REQUEST");
         denied(()->analytics.recent(project,user,11),"INVALID_REQUEST");
+    }
+
+    com.risense.checkin.CheckinData.TaskSnapshot snapshot(String title,String request,String next){
+        return new com.risense.checkin.CheckinData.TaskSnapshot(task,title,"M","IN_PROGRESS",25,LocalDate.of(2026,12,10),clock.instant(),List.of(member),4,1,List.of(),List.of(),new com.risense.checkin.CheckinData.Issue(false,null,0,null,null,null,null),request,next);
+    }
+    void saved(long rid,long mid,String title,String request,String next){
+        db.update("UPDATE checkin_submissions SET snapshot=CAST(? AS jsonb) WHERE round_id=? AND member_id=?",json.writeValueAsString(List.of(snapshot(title,request,next))),rid,mid);
+    }
+    @Test void taskHistoryKeepsWholeRoundAndOriginalSnapshotWhileDefaultsUseOnlyOwnLatest(){
+        long first=round("2026-12-01",member,"ON_TIME");saved(first,member,"old title","old request","old next");
+        db.update("INSERT INTO checkin_participants(round_id,member_id,joined_at) VALUES(?,?,?)",first,otherMember,now().minusMonths(1));
+        db.update("INSERT INTO checkin_submissions VALUES(?,?,1,false,?,?,CAST(? AS jsonb))",first,otherMember,now(),now(),json.writeValueAsString(List.of(snapshot("other snapshot","private-other","next-other"))));
+        long latest=round("2026-12-05",member,"ON_TIME");saved(latest,member,"latest title","",null);
+        long current=round("2026-12-09",member,"PENDING");
+        var page=analytics.taskHistory(project,task,otherUser,null,1);
+        assertThat(page.items()).hasSize(1);assertThat(page.items().getFirst().round().id()).isEqualTo(latest);
+        assertThat(page.nextBeforeRoundId()).isEqualTo(latest);
+        var older=analytics.taskHistory(project,task,user,page.nextBeforeRoundId(),1);
+        assertThat(older.items().getFirst().submissions()).hasSize(2);assertThat(older.nextBeforeRoundId()).isNull();
+        assertThat(older.items().getFirst().submissions().getFirst().task().title()).isEqualTo("old title");
+        var target=checkins.current(project,user).targets().getFirst();
+        assertThat(target.current().requestToTeam()).isEmpty();assertThat(target.current().nextAction()).isNull();
+        assertThat(target.current().title()).isEqualTo("first");
+        var request=new com.risense.checkin.CheckinData.Submit(UUID.randomUUID(),0L,List.of(new com.risense.checkin.CheckinData.Entry(task,target.version(),null,0,"new request","new next")));
+        checkins.submit(project,current,user,request,false);
+        assertThat(checkins.current(project,user).submission().tasks().getFirst().requestToTeam()).isEqualTo("new request");
+        denied(()->analytics.taskHistory(project,Long.MAX_VALUE,user,null,20),"TASK_NOT_FOUND");
+        denied(()->analytics.taskHistory(project,task,user,0L,20),"INVALID_REQUEST");
     }
 
 }

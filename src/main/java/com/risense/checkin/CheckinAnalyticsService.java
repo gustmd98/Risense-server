@@ -61,4 +61,29 @@ public class CheckinAnalyticsService {
             """,(rs,n)->new CheckinAnalyticsData.Streak(rs.getLong("id"),rs.getString("nickname"),!rs.getString("join_status").equals("APPROVED"),streaks.getOrDefault(rs.getLong("id"),0L)),projectId);
         return new CheckinAnalyticsData.Recent(statuses,team,asOf,now);
     }
+    public CheckinAnalyticsData.TaskHistoryPage taskHistory(long projectId,long taskId,long userId,Long beforeRoundId,int limit){
+        page(limit,100,beforeRoundId);var project=access.lockedProject(projectId);access.approvedMember(projectId,userId);
+        if(!Boolean.TRUE.equals(store.jdbc().queryForObject("SELECT EXISTS(SELECT 1 FROM tasks WHERE project_id=? AND id=?)",Boolean.class,projectId,taskId)))
+            throw new ApiException(HttpStatus.NOT_FOUND,"TASK_NOT_FOUND","프로젝트 작업을 찾을 수 없습니다.");
+        lifecycle.beforeChange(projectId);var asOf=TaskRisk.asOf(project.getClosedAt(),OffsetDateTime.now(clock));
+        String match="[{\"taskId\":"+taskId+"}]";
+        var found=store.jdbc().query("""
+            SELECT r.* FROM checkin_rounds r WHERE r.project_id=? AND r.opens_at<=? AND r.id<?
+              AND EXISTS(SELECT 1 FROM checkin_submissions s WHERE s.round_id=r.id AND s.snapshot @> CAST(? AS jsonb))
+            ORDER BY r.id DESC LIMIT ?
+            """,CheckinStore.ROUND,projectId,asOf,beforeRoundId==null?Long.MAX_VALUE:beforeRoundId,match,limit+1);
+        var rounds=found.stream().limit(limit).toList();var grouped=new HashMap<Long,List<CheckinAnalyticsData.TaskSubmission>>();
+        if(!rounds.isEmpty())sql.query("""
+            SELECT s.*,s.snapshot::text AS snapshot_text,u.nickname FROM checkin_submissions s
+            JOIN project_members m ON m.id=s.member_id JOIN users u ON u.id=m.user_id
+            WHERE s.round_id IN (:ids) AND s.snapshot @> CAST(:match AS jsonb) ORDER BY s.round_id DESC,s.member_id
+            """,Map.of("ids",rounds.stream().map(Round::id).toList(),"match",match),rs->{
+                while(rs.next()){
+                    var snapshot=store.decodeTasks(rs.getString("snapshot_text")).stream().filter(t->t.taskId()==taskId).findFirst().orElseThrow();
+                    grouped.computeIfAbsent(rs.getLong("round_id"),id->new ArrayList<>()).add(new CheckinAnalyticsData.TaskSubmission(rs.getLong("member_id"),rs.getString("nickname"),rs.getBoolean("is_late"),CheckinStore.instant(rs,"submitted_at"),CheckinStore.instant(rs,"updated_at"),rs.getLong("revision"),snapshot));
+                }return null;
+            });
+        return new CheckinAnalyticsData.TaskHistoryPage(rounds.stream().map(r->new CheckinAnalyticsData.TaskRound(r,List.copyOf(grouped.getOrDefault(r.id(),List.of())))).toList(),found.size()>limit?rounds.getLast().id():null);
+    }
+
 }

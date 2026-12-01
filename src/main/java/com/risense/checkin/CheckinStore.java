@@ -43,10 +43,26 @@ public class CheckinStore {
                     instant(rs,"updated_at"),decodeTasks(rs.getString("snapshot"))),roundId,memberId).stream().findFirst().orElse(null);
     }
     List<Target> targets(long roundId,long memberId) {
+        var defaults=personalDefaults(roundId,memberId);
         return db.query("SELECT * FROM checkin_targets WHERE round_id=? AND member_id=? ORDER BY task_id",(rs,n)-> {
             long id=rs.getLong("task_id"); var current=snapshot(id,null,null);
-            return new Target(id,rs.getString("title_at_open"),rs.getString("excluded_reason"),hash(encode(current)),current);
+            var previous=defaults.get(id);
+            var shown=previous==null?current:new TaskSnapshot(current.taskId(),current.title(),current.size(),current.status(),current.progress(),current.dueDate(),current.taskUpdatedAt(),current.assigneeMemberIds(),current.totalChildren(),current.completedChildren(),current.children(),current.artifacts(),current.issue(),previous.requestToTeam(),previous.nextAction());
+            return new Target(id,rs.getString("title_at_open"),rs.getString("excluded_reason"),hash(encode(current)),shown);
         },roundId,memberId);
+    }
+
+    private Map<Long,TaskSnapshot> personalDefaults(long roundId,long memberId){
+        var result=new HashMap<Long,TaskSnapshot>();
+        db.query("""
+            SELECT DISTINCT ON ((e.value->>'taskId')::bigint) e.value::text AS snapshot
+            FROM checkin_rounds cur JOIN checkin_rounds r ON r.project_id=cur.project_id AND r.opens_at<cur.opens_at
+            JOIN checkin_submissions s ON s.round_id=r.id AND s.member_id=?
+            CROSS JOIN LATERAL jsonb_array_elements(s.snapshot) e(value)
+            WHERE cur.id=? AND EXISTS(SELECT 1 FROM checkin_targets t WHERE t.round_id=cur.id AND t.member_id=s.member_id AND t.task_id=(e.value->>'taskId')::bigint)
+            ORDER BY (e.value->>'taskId')::bigint,r.scheduled_date DESC,r.id DESC
+            """,rs->{while(rs.next()){var task=json.readValue(rs.getString("snapshot"),TaskSnapshot.class);result.put(task.taskId(),task);}return null;},memberId,roundId);
+        return result;
     }
     TaskSnapshot snapshot(long taskId,String requestToTeam,String nextAction) {
         var assignees=db.queryForList("SELECT member_id FROM task_assignees WHERE task_id=? ORDER BY member_id",Long.class,taskId);

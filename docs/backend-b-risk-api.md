@@ -28,3 +28,9 @@
 ## 최근 체크인·연속 누락
 
 `GET /api/projects/{projectId}/checkins/recent?limit=3` (1~10): 현재까지 열린 회차의 rounds(기존 Status 형태), members(memberId/nickname/departed/consecutiveMissedCount), asOf/calculatedAt. 대상 0인 회차도 표시하며 비율은 null이다. 연속 누락은 표시 limit와 독립적이며 제출 종료된 유효 대상 회차만 본다. 대기·제외는 건너뛰고 정시/지각 제출에서 끊는다. 종료 프로젝트는 closedAt 기준이다.
+
+## 작업별 제출 이력·이전 개인 보고
+
+`GET /api/projects/{projectId}/tasks/{taskId}/checkins?limit=20&beforeRoundId=...` (limit 1~100, 커서 양수): items는 round와 그 회차의 submissions 전체를 포함한다. 각 제출에는 memberId/nickname, late/submittedAt/updatedAt/revision, 해당 task 스냅샷이 있다. nextBeforeRoundId로 다음 회차 페이지를 요청한다. 같은 회차의 제출자를 중간에 자르지 않는다. 완료·취소·담당 해제 후에도 기존 사본을 보존하며 현재 승인된 프로젝트 멤버가 조회할 수 있다.
+
+현재 체크인 대상에는 본인의 해당 작업 직전 제출에서 requestToTeam/nextAction만 기본값으로 제시한다. 직전 값이 빈 문자열/null이면 그대로 유지한다. 현재 회차 제출이 있다면 그것을 우선 표시한다. 공동 작업의 상태·진행률·이슈·산출물은 현재 값이며 다른 사람의 개인 보고는 복사하지 않는다. 개인 기본값은 shared-state version hash에 포함하지 않아 정상 제출의 충돌 검사 의미를 유지한다.
