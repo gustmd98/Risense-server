@@ -62,6 +62,26 @@ class PlanLifecycleDatabaseTest {
         task=tasks.create(project,user,new TaskRequest("task",TaskSize.M,LocalDate.of(2026,12,20),null)).id();
         tasks.setAssignees(project,task,user,new AssigneeRequest(List.of(member,otherMember)));
     }
+    @Test void deletionHidesProjectAndPreservesTaskPlanAndCheckinRecords() {
+        db.update("UPDATE tasks SET start_date='2026-10-01' WHERE id=?",task);
+        var checked=plans.check(project,user);
+        plans.confirm(project,user,new PlanData.Confirm(checked.latestVersion(),checked.draftHash(),null,
+            checked.warnings().stream().map(PlanData.Finding::id).toList()));
+        em.flush();
+        long rounds=db.queryForObject("SELECT count(*) FROM checkin_rounds WHERE project_id=?",Long.class,project);
+        projects.close(project,user);
+        projects.delete(project,user);
+        em.flush();em.clear();
+        assertThat(projects.list(user)).noneMatch(p->p.id()==project);
+        assertThat(projects.list(otherUser)).noneMatch(p->p.id()==project);
+        assertThatThrownBy(()->projects.detail(project,user)).isInstanceOfSatisfying(ApiException.class,
+            e->assertThat(e.getCode()).isEqualTo("PROJECT_NOT_FOUND"));
+        assertThatThrownBy(()->reports.report(project,user,100)).isInstanceOf(ApiException.class);
+        assertThat(db.queryForObject("SELECT count(*) FROM tasks WHERE id=?",Long.class,task)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM project_plan_versions WHERE project_id=?",Long.class,project)).isEqualTo(1);
+        assertThat(db.queryForObject("SELECT count(*) FROM checkin_rounds WHERE project_id=?",Long.class,project)).isGreaterThanOrEqualTo(rounds);
+    }
+
     OffsetDateTime now(){return clock.instant().atOffset(ZoneOffset.UTC);}
     long user(String name){return db.queryForObject("INSERT INTO users(email,password_hash,nickname,created_at) VALUES(?,'hash',?,?) RETURNING id",Long.class,UUID.randomUUID()+"@example.com",name,now());}
     long member(long uid,String role){return db.queryForObject("INSERT INTO project_members(project_id,user_id,role,join_status,requested_at,joined_at) VALUES(?,?,?,'APPROVED',?,?) RETURNING id",Long.class,project,uid,role,now(),now());}

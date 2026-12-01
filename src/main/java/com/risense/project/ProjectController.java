@@ -64,6 +64,19 @@ public class ProjectController {
         return projects.update(projectId, Long.parseLong(jwt.getSubject()), request);
     }
 
+    @DeleteMapping("/{projectId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "프로젝트 삭제", description = "승인된 팀장(LEADER)만 가능하며 완료·종료된 프로젝트도 삭제할 수 있습니다. 논리 삭제로 모든 팀원의 목록에서 제외되고 작업·체크인·리포트·초대 링크 접근과 체크인 자동 생성이 차단됩니다. 관련 기록은 DB에 보존하며 복구 API는 제공하지 않습니다.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "삭제 성공", content = @Content),
+        @ApiResponse(responseCode = "403", description = "PROJECT_LEADER_REQUIRED / PROJECT_ACCESS_DENIED", content = @Content(schema = @Schema(implementation = ApiError.class))),
+        @ApiResponse(responseCode = "404", description = "PROJECT_NOT_FOUND: 없거나 이미 삭제된 프로젝트", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public void delete(@PathVariable("projectId") long projectId,
+            @Parameter(hidden = true) @AuthenticationPrincipal Jwt jwt) {
+        projects.delete(projectId, Long.parseLong(jwt.getSubject()));
+    }
+
     @PostMapping("/{projectId}/close")
     @Operation(summary = "프로젝트 종료", description = "팀장·공동 팀장 전용. CLOSED로 전환하며 다시 호출해도 최초 종료 시간을 유지합니다. 재개 API는 없습니다.")
     @ApiResponse(responseCode="200", description="성공", content=@Content(mediaType="application/json", schema=@Schema(implementation=ProjectResponse.class)))

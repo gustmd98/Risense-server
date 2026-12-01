@@ -62,6 +62,7 @@ class ProjectHttpTest {
         mvc.perform(post("/api/projects").contentType(MediaType.APPLICATION_JSON).content(validRequest()))
                 .andExpect(status().isUnauthorized());
         mvc.perform(post("/api/projects/10/close")).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/projects/10")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 
@@ -85,6 +86,7 @@ class ProjectHttpTest {
         mvc.perform(post("/api/projects").with(jwt().jwt(token -> token.subject("7")))
                 .contentType(MediaType.APPLICATION_JSON).content(validRequest().replace("MON", "INVALID")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+        mvc.perform(delete("/api/projects/10")).andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 
@@ -102,6 +104,25 @@ class ProjectHttpTest {
         mvc.perform(put("/api/projects/10").with(jwt().jwt(token -> token.subject("7")))
                 .contentType(MediaType.APPLICATION_JSON).content(validRequest()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_NOT_WRITABLE"));
+    }
+
+    @Test
+    void deleteReturnsEmpty204AndUsesAuthenticatedUser() throws Exception {
+        mvc.perform(delete("/api/projects/10").with(jwt().jwt(token -> token.subject("7"))))
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        verify(service).delete(10L, 7L);
+    }
+
+    @Test
+    void deleteExposesForbiddenAndNotFound() throws Exception {
+        doThrow(new ApiException(HttpStatus.FORBIDDEN, "PROJECT_LEADER_REQUIRED", "팀장 전용"))
+                .when(service).delete(10L, 7L);
+        mvc.perform(delete("/api/projects/10").with(jwt().jwt(token -> token.subject("7"))))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROJECT_LEADER_REQUIRED"));
+        doThrow(new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "없음"))
+                .when(service).delete(99L, 7L);
+        mvc.perform(delete("/api/projects/99").with(jwt().jwt(token -> token.subject("7"))))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"));
     }
 
     private String validRequest() {

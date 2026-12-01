@@ -165,6 +165,40 @@ class ProjectServiceTest {
         verify(days, never()).findById_ProjectIdIn(any());
     }
 
+    @Test
+    void leaderCanDeleteActiveDoneAndClosedProjectsWithoutRemovingRecords() {
+        for (var status : ProjectStatus.values()) {
+            project.setStatus(status);
+            project.setDeletedAt(null);
+            service.delete(10L, 7L);
+            assertThat(project.getDeletedAt()).isEqualTo(now());
+            assertThat(project.getStatus()).isEqualTo(status);
+        }
+        verify(projects, never()).delete(any());
+    }
+
+    @Test
+    void onlyApprovedLeaderCanDelete() {
+        for (var role : List.of(MemberRole.CO_LEADER, MemberRole.MEMBER)) {
+            membership.setRole(role);
+            assertError(() -> service.delete(10L, 7L), HttpStatus.FORBIDDEN, "PROJECT_LEADER_REQUIRED");
+        }
+        membership.setRole(MemberRole.LEADER);
+        membership.setJoinStatus(MemberStatus.REMOVED);
+        assertError(() -> service.delete(10L, 7L), HttpStatus.FORBIDDEN, "PROJECT_ACCESS_DENIED");
+        assertThat(project.getDeletedAt()).isNull();
+    }
+
+    @Test
+    void deletedProjectsCannotBeReadModifiedReDeletedOrUsedByInvite() {
+        service.delete(10L, 7L);
+        assertError(() -> service.detail(10L, 7L), HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+        assertError(() -> service.close(10L, 7L), HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+        assertError(() -> service.delete(10L, 7L), HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+        assertError(() -> access.requireWritable(project), HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+        assertError(() -> service.delete(99L, 7L), HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND");
+    }
+
     private ProjectRequest request(List<CheckinDay> selected, int frequency) {
         return new ProjectRequest(" 프로젝트 ", " 수업 ", LocalDate.of(2026, 12, 20),
                 LocalTime.of(23, 0), frequency, selected);

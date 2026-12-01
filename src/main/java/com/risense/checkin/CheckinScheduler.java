@@ -24,7 +24,7 @@ public class CheckinScheduler {
     public void generate() {
         long cursor=0;
         while(true) {
-            var ids=db.queryForList("SELECT id FROM projects WHERE status='IN_PROGRESS' AND id>? ORDER BY id LIMIT 100",Long.class,cursor);
+            var ids=db.queryForList("SELECT id FROM projects WHERE status='IN_PROGRESS' AND deleted_at IS NULL AND id>? ORDER BY id LIMIT 100",Long.class,cursor);
             if(ids.isEmpty()) return;
             for(long id:ids) {
                 try { tx.executeWithoutResult(s->{ access.lockedProject(id); lifecycle.beforeChange(id); }); }
