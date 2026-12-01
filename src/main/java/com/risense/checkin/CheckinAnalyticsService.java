@@ -31,14 +31,14 @@ public class CheckinAnalyticsService {
         if(!rounds.isEmpty()){
             var roundMap=new HashMap<Long,Round>();rounds.forEach(r->roundMap.put(r.id(),r));
             sql.query("""
-                SELECT p.*,u.nickname,s.revision,s.is_late,s.submitted_at,s.updated_at,s.snapshot::text,
+                SELECT p.*,u.nickname,s.revision,s.is_late,s.submitted_at,s.updated_at,s.snapshot::text,s.plan_context::text,
                  (SELECT count(*) FROM checkin_targets t WHERE t.round_id=p.round_id AND t.member_id=p.member_id AND t.excluded_reason IS NULL) AS targets
                 FROM checkin_participants p JOIN project_members m ON m.id=p.member_id JOIN users u ON u.id=m.user_id
                 LEFT JOIN checkin_submissions s ON s.round_id=p.round_id AND s.member_id=p.member_id
                 WHERE p.round_id IN (:ids) ORDER BY p.round_id,p.member_id
                 """,Map.of("ids",rounds.stream().map(Round::id).toList()),rs->{
                     while(rs.next()){
-                        long rid=rs.getLong("round_id");Submission submitted=rs.getObject("revision")==null?null:new Submission(rid,rs.getLong("revision"),rs.getBoolean("is_late"),CheckinStore.instant(rs,"submitted_at"),CheckinStore.instant(rs,"updated_at"),store.decodeTasks(rs.getString("snapshot")));
+                        long rid=rs.getLong("round_id");Submission submitted=rs.getObject("revision")==null?null:new Submission(rid,rs.getLong("revision"),rs.getBoolean("is_late"),CheckinStore.instant(rs,"submitted_at"),CheckinStore.instant(rs,"updated_at"),store.decodeTasks(rs.getString("snapshot")),store.decodePlan(rs.getString("plan_context")));
                         int count=rs.getInt("targets");String state=CheckinHistoryService.state(count,rs.getString("excluded_reason"),submitted,roundMap.get(rid),asOf.toInstant());
                         if(!state.equals("EXCLUDED"))byRound.computeIfAbsent(rid,id->new ArrayList<>()).add(new MemberStatus(rs.getLong("member_id"),rs.getString("nickname"),state,rs.getObject("departed_at")!=null,count,submitted));
                     }return null;
@@ -80,7 +80,7 @@ public class CheckinAnalyticsService {
             """,Map.of("ids",rounds.stream().map(Round::id).toList(),"match",match),rs->{
                 while(rs.next()){
                     var snapshot=store.decodeTasks(rs.getString("snapshot_text")).stream().filter(t->t.taskId()==taskId).findFirst().orElseThrow();
-                    grouped.computeIfAbsent(rs.getLong("round_id"),id->new ArrayList<>()).add(new CheckinAnalyticsData.TaskSubmission(rs.getLong("member_id"),rs.getString("nickname"),rs.getBoolean("is_late"),CheckinStore.instant(rs,"submitted_at"),CheckinStore.instant(rs,"updated_at"),rs.getLong("revision"),snapshot));
+                    grouped.computeIfAbsent(rs.getLong("round_id"),id->new ArrayList<>()).add(new CheckinAnalyticsData.TaskSubmission(rs.getLong("member_id"),rs.getString("nickname"),rs.getBoolean("is_late"),CheckinStore.instant(rs,"submitted_at"),CheckinStore.instant(rs,"updated_at"),rs.getLong("revision"),snapshot,store.decodePlan(rs.getString("plan_context"))));
                 }return null;
             });
         return new CheckinAnalyticsData.TaskHistoryPage(rounds.stream().map(r->new CheckinAnalyticsData.TaskRound(r,List.copyOf(grouped.getOrDefault(r.id(),List.of())))).toList(),found.size()>limit?rounds.getLast().id():null);

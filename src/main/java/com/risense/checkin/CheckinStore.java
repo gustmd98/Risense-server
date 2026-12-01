@@ -26,6 +26,9 @@ public class CheckinStore {
     List<TaskSnapshot> decodeTasks(String value) {
         return Arrays.asList(json.readValue(value, TaskSnapshot[].class));
     }
+    com.risense.plan.PlanData.Context decodePlan(String value) {
+        return value==null?null:json.readValue(value,com.risense.plan.PlanData.Context.class);
+    }
     static Instant instant(ResultSet rs, String name) throws SQLException {
         var value=rs.getObject(name, OffsetDateTime.class); return value==null?null:value.toInstant();
     }
@@ -41,7 +44,7 @@ public class CheckinStore {
         return db.query("SELECT * FROM checkin_submissions WHERE round_id=? AND member_id=?",(rs,n)->
             new Submission(roundId,rs.getLong("revision"),rs.getBoolean("is_late"),instant(rs,"submitted_at"),
                     instant(rs,"updated_at"),decodeTasks(rs.getString("snapshot")),
-                    rs.getString("plan_context")==null?null:json.readValue(rs.getString("plan_context"),com.risense.plan.PlanData.Context.class)),roundId,memberId).stream().findFirst().orElse(null);
+                    decodePlan(rs.getString("plan_context"))),roundId,memberId).stream().findFirst().orElse(null);
     }
     List<Target> targets(long roundId,long memberId) {
         var defaults=personalDefaults(roundId,memberId);

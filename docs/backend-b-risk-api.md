@@ -34,3 +34,12 @@
 `GET /api/projects/{projectId}/tasks/{taskId}/checkins?limit=20&beforeRoundId=...` (limit 1~100, 커서 양수): items는 round와 그 회차의 submissions 전체를 포함한다. 각 제출에는 memberId/nickname, late/submittedAt/updatedAt/revision, 해당 task 스냅샷이 있다. nextBeforeRoundId로 다음 회차 페이지를 요청한다. 같은 회차의 제출자를 중간에 자르지 않는다. 완료·취소·담당 해제 후에도 기존 사본을 보존하며 현재 승인된 프로젝트 멤버가 조회할 수 있다.
 
 현재 체크인 대상에는 본인의 해당 작업 직전 제출에서 requestToTeam/nextAction만 기본값으로 제시한다. 직전 값이 빈 문자열/null이면 그대로 유지한다. 현재 회차 제출이 있다면 그것을 우선 표시한다. 공동 작업의 상태·진행률·이슈·산출물은 현재 값이며 다른 사람의 개인 보고는 복사하지 않는다. 개인 기본값은 shared-state version hash에 포함하지 않아 정상 제출의 충돌 검사 의미를 유지한다.
+
+## 제출 당시 확정 계획 정보
+
+`GET /api/projects/{projectId}/checkins/recent`의 `rounds[].members[].submission.plan`과
+`GET /api/projects/{projectId}/tasks/{taskId}/checkins`의 `items[].submissions[].plan`은
+저장된 제출 당시의 계획 문맥(version, hasUnconfirmedChanges, diagnosedAt, alerts)을 반환한다.
+재확정 후에도 과거 제출에는 당시 버전·주의를 유지하며, 현재 계획으로 재계산하지 않는다.
+계획 문맥 저장 전의 과거 제출은 plan=null이다. 현재 체크인의 최상위 plan은 현재 진단이고,
+submission.plan은 제출 당시 진단이므로 서로 다른 버전일 수 있다.
