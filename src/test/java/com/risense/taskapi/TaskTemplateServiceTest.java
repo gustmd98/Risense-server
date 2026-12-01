@@ -110,4 +110,12 @@ class TaskTemplateServiceTest {
             assertThat(e.getStatus()).isEqualTo(status); assertThat(e.getCode()).isEqualTo(code);
         });
     }
+    @Test void templateFlagsUseSingleAssessmentTimeAcrossKoreanMidnight(){
+        var base=Instant.parse("2026-12-01T14:59:59Z");
+        Clock advancing=new Clock(){int calls=0;public ZoneId getZone(){return ZoneOffset.UTC;}public Instant instant(){return calls++==0?base:base.plusSeconds(2);}public Clock withZone(ZoneId zone){return Clock.fixed(instant(),zone);}};
+        var timed=new TaskTemplateService(new ProjectAccess(projects,members),tasks,advancing,mock(TaskPrerequisiteRepository.class));
+        var result=timed.create(10L,1L,new TaskTemplateRequest(TaskTemplate.PRESENTATION,LocalDate.of(2026,12,1)));
+        assertThat(result).allSatisfy(t->{assertThat(t.overdue()).isFalse();assertThat(t.riskAsOf().toInstant()).isEqualTo(base);});
+    }
+
 }

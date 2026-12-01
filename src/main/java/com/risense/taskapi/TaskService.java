@@ -25,9 +25,11 @@ public class TaskService {
     private final TaskAssignmentService assignments;
     private final Clock clock;
     private final TaskArtifactRepository artifacts;
+    private final com.risense.risk.TaskRiskReader risks;
 
     public TaskService(ProjectAccess access, TaskRepository tasks, TaskAssigneeRepository assignees,
-            TaskAssigneeHistoryRepository histories, TaskAssignmentService assignments, Clock clock, CheckinLifecycle checkins, TaskArtifactRepository artifacts) {
+            TaskAssigneeHistoryRepository histories, TaskAssignmentService assignments, Clock clock, CheckinLifecycle checkins, TaskArtifactRepository artifacts, com.risense.risk.TaskRiskReader risks) {
+        this.risks=risks;
         this.artifacts = artifacts;
         this.checkins = checkins;
         this.access = access;
@@ -54,7 +56,7 @@ public class TaskService {
         var task = Task.create(project, request.title(), request.size(), request.dueDate(), order, now());
         task.setStartDate(request.startDate());
         tasks.saveAndFlush(task);
-        return TaskResponse.from(task, List.of(), today(), false);
+        return response(task);
     }
 
     @Transactional(readOnly = true)
@@ -65,8 +67,9 @@ public class TaskService {
         var byTask = assignees.findForTasks(found.stream().map(Task::getId).toList()).stream()
                 .collect(Collectors.groupingBy(a -> a.getTask().getId()));
         var withArtifacts = new java.util.HashSet<>(artifacts.findTaskIdsWithArtifacts(projectId));
-        return found.stream().map(task -> TaskResponse.from(task, byTask.getOrDefault(task.getId(), List.of()),
-                today(), withArtifacts.contains(task.getId()))).toList();
+        var now=now();var asOf=com.risense.risk.TaskRisk.asOf(found.getFirst().getProject().getClosedAt(),now);
+        var facts=risks.read(projectId,found.stream().map(Task::getId).toList());
+        return found.stream().map(task -> evaluated(task,byTask.getOrDefault(task.getId(),List.of()),withArtifacts.contains(task.getId()),facts.getOrDefault(task.getId(),com.risense.risk.TaskRiskReader.Facts.EMPTY),asOf,now)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -163,7 +166,13 @@ public class TaskService {
 
     private TaskResponse response(Task task) {
         tasks.flush();
-        return TaskResponse.from(task, assignees.findForTask(task.getId()), today(), artifacts.existsByTask_Id(task.getId()));
+        var now=now();var asOf=com.risense.risk.TaskRisk.asOf(task.getProject().getClosedAt(),now);
+        var facts=risks.read(task.getProject().getId(),List.of(task.getId())).getOrDefault(task.getId(),com.risense.risk.TaskRiskReader.Facts.EMPTY);
+        return evaluated(task,assignees.findForTask(task.getId()),artifacts.existsByTask_Id(task.getId()),facts,asOf,now);
+    }
+    private TaskResponse evaluated(Task task,List<TaskAssignee> assigned,boolean hasArtifacts,com.risense.risk.TaskRiskReader.Facts facts,OffsetDateTime asOf,OffsetDateTime now){
+        var risk=com.risense.risk.TaskRisk.evaluate(task.getStatus(),task.getStartDate(),task.getDueDate(),facts.total(),facts.completed(),facts.open(),asOf,now);
+        return TaskResponse.from(task,assigned,asOf.atZoneSameInstant(com.risense.risk.TaskRisk.ZONE).toLocalDate(),hasArtifacts,risk);
     }
     private OffsetDateTime now() { return OffsetDateTime.now(clock); }
 }
