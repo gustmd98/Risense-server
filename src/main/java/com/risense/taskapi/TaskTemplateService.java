@@ -58,6 +58,8 @@ public class TaskTemplateService {
             edges.add(com.risense.domain.task.TaskPrerequisite.of(byItem.get(item.definition().id()), byItem.get(prerequisite)));
         if (!edges.isEmpty()) prerequisites.saveAllAndFlush(edges);
         return saved.stream().map(task -> TaskResponse.from(task, List.of(),
-                java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))), false)).toList();
+                java.time.LocalDate.now(clock.withZone(java.time.ZoneId.of("Asia/Seoul"))), false,
+                com.risense.risk.TaskRisk.evaluate(task.getStatus(),task.getStartDate(),task.getDueDate(),0,0,false,
+                    com.risense.risk.TaskRisk.asOf(project.getClosedAt(),now),now))).toList();
     }
 }

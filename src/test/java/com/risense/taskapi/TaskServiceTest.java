@@ -24,7 +24,7 @@ class TaskServiceTest {
     private final TaskAssigneeHistoryRepository histories = mock(TaskAssigneeHistoryRepository.class);
     private final TaskAssignmentService assignments = mock(TaskAssignmentService.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-10-08T00:00:00Z"), ZoneOffset.UTC);
-    private final TaskService service = new TaskService(new ProjectAccess(projects, members), tasks, assignees, histories, assignments, clock, mock(com.risense.checkin.CheckinLifecycle.class), mock(TaskArtifactRepository.class));
+    private final TaskService service = new TaskService(new ProjectAccess(projects, members), tasks, assignees, histories, assignments, clock, mock(com.risense.checkin.CheckinLifecycle.class), mock(TaskArtifactRepository.class), mock(com.risense.risk.TaskRiskReader.class));
     private Project project;
     private ProjectMember actor;
     private Task task;
@@ -174,7 +174,7 @@ class TaskServiceTest {
         task.setStatus(TaskStatus.DONE);
         var done=TaskResponse.from(task,List.of(),today,false);
         assertThat(done.overdue()).isFalse();assertThat(done.dueSoon()).isFalse();
-        assertThat(done.missingCompletionEvidence()).isTrue();assertThat(done.riskScore()).isNull();
+        assertThat(done.missingCompletionEvidence()).isTrue();assertThat(done.riskScore()).isZero();
         assertThat(TaskResponse.from(task,List.of(),today,true).missingCompletionEvidence()).isFalse();
         task.setStatus(TaskStatus.CANCELLED);
         assertThat(TaskResponse.from(task,List.of(),today,false).missingCompletionEvidence()).isFalse();
